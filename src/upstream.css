@@ -234,15 +234,21 @@ flex-shrink: 0;
 transition: var(--elastic-transition);
 transform-origin: center;
 }
-.pgv-status-icon .pgv-scale {
-animation: pulseScale 2s both ease-in-out infinite;
-opacity: 0.25;
+/* A fixed center dot and an opacity-only halo avoid subpixel scale jitter. */
+.pgv-status-icon .pgvx-running-dot,
+.pgv-status-icon .pgvx-running-halo {
+transition: none;
 }
-@keyframes pulseScale {
-      50% {
-        scale: 2.25;
-        opacity: 1;
-      }
-    }
+.pgv-status-icon .pgvx-running-halo {
+opacity: 0.18;
+animation: pgvx-running-pulse 2s ease-in-out infinite;
+}
+@keyframes pgvx-running-pulse {
+  0%, 100% { opacity: 0.18; }
+  50% { opacity: 0.65; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pgv-status-icon .pgvx-running-halo { animation: none; }
+}
 
 .PWGx-PipelineGraph-container {display:flex;align-items:center;}
