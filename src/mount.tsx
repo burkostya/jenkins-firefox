@@ -7,7 +7,7 @@ import overviewStyles from './overview.css';
 import spacingStyles from './spacing.css';
 import buildStyles from './build-overview.css';
 import {createJobPageLayout} from './page-layout.ts';
-import {createBuildPageLayout,isBuildRoot} from './build-page.ts';
+import {createBuildPageLayout,createNativeBuildProgressLayout,isBuildRoot,isNumericBuildRoot} from './build-page.ts';
 const ID='pipeline-graph-local-extension';
 export function mount(location:JenkinsLocation = parseLocation(window.location.href)){
   const old=document.getElementById(ID);
@@ -35,10 +35,12 @@ export function mount(location:JenkinsLocation = parseLocation(window.location.h
   const overviewEnabled=!!location.isJobPage && document.body.dataset.modelType==='org.jenkinsci.plugins.workflow.job.WorkflowJob';
   const layout=overviewEnabled?createJobPageLayout(panel as HTMLElement,host,original):null;
   const buildLayout=isBuildRoot(location,window.location.href,document.body.dataset.modelType)?createBuildPageLayout(panel as HTMLElement,host,location):null;
+  const progressLayout=!buildLayout&&isNumericBuildRoot(location,window.location.href)?createNativeBuildProgressLayout(panel as HTMLElement,location):null;
+  const onNativeProgress=(enabled:boolean)=>progressLayout?.setEnabled(enabled);
   const onOverview=(enabled:boolean)=>layout?.setEnabled(enabled);
   let closed=false;const root=createRoot(target);
-  function close(){if(closed)return;closed=true;host.removeEventListener('pgvx-deactivate',close);layout?.dispose();buildLayout?.dispose();showClassic(true);root.unmount();host.remove();window.removeEventListener('pagehide',close);}
+  function close(){if(closed)return;closed=true;host.removeEventListener('pgvx-deactivate',close);layout?.dispose();buildLayout?.dispose();progressLayout?.dispose();showClassic(true);root.unmount();host.remove();window.removeEventListener('pagehide',close);}
   host.addEventListener('pgvx-deactivate',close);
   window.addEventListener('pagehide',close,{once:true});
-  root.render(<ErrorBoundary onClose={close}><App buildLayout={buildLayout} overviewEnabled={overviewEnabled} onOverview={onOverview} classicLabel={original?.id==='nodeGraph'?'Original Pipeline Steps':'Original Stage View'} {...{location,portal,host}} onClassic={showClassic} onClose={close}/></ErrorBoundary>);
+  root.render(<ErrorBoundary onClose={close}><App buildLayout={buildLayout} onNativeProgress={onNativeProgress} overviewEnabled={overviewEnabled} onOverview={onOverview} classicLabel={original?.id==='nodeGraph'?'Original Pipeline Steps':'Original Stage View'} {...{location,portal,host}} onClassic={showClassic} onClose={close}/></ErrorBoundary>);
 }
