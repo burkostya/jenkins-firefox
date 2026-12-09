@@ -23,12 +23,12 @@ export class ErrorBoundary extends Component<any,{error:string}> {
   state={error:''};static getDerivedStateFromError(e:unknown){return {error:errorText(e)};}
   render(){return this.state.error?<section className="pgvx-error" role="alert"><b>Unable to render the local graph.</b><p>{this.state.error}</p><button onClick={this.props.onClose}>Restore Jenkins view</button></section>:this.props.children;}
 }
-interface Props {buildLayout?:BuildPageLayout|null;overviewEnabled?:boolean;onOverview?:(show:boolean)=>void;classicLabel?:string;location:JenkinsLocation;portal:HTMLElement;onClassic:(show:boolean)=>void;onClose:()=>void;host:HTMLElement;}
+interface Props {buildLayout?:BuildPageLayout|null;onNativeProgress?:(enabled:boolean)=>void;overviewEnabled?:boolean;onOverview?:(show:boolean)=>void;classicLabel?:string;location:JenkinsLocation;portal:HTMLElement;onClassic:(show:boolean)=>void;onClose:()=>void;host:HTMLElement;}
 export default function App(props:Props){
   const key='pgvx/v2/'+props.location.origin+props.location.jobPath;
   return <TooltipRoot.Provider value={props.portal}><UserPreferencesProvider storageKey={key+'/preferences'}><Main {...props} settingsKey={key}/></UserPreferencesProvider></TooltipRoot.Provider>;
 }
-function Main({location,portal,onClassic,onClose,host,settingsKey,overviewEnabled=false,onOverview,buildLayout,classicLabel='Original Stage View'}:Props&{settingsKey:string}){
+function Main({location,portal,onClassic,onClose,host,settingsKey,overviewEnabled=false,onOverview,buildLayout,onNativeProgress,classicLabel='Original Stage View'}:Props&{settingsKey:string}){
   const api=useMemo(()=>new JenkinsApi(location),[location]);
   const [runs,setRuns]=useState<WfRun[]>([]),[runData,setRun]=useState<WfRun|null>(null);
   const [overview,setOverview]=useState<Job|null>(null),[metadata,setMetadata]=useState<BuildOverview|null>(null),[overviewError,setOverviewError]=useState('');
@@ -56,6 +56,10 @@ function Main({location,portal,onClassic,onClose,host,settingsKey,overviewEnable
   useEffect(()=>{onOverview?.(!!overview&&!classic);},[overview,classic,onOverview]);
   useEffect(()=>{buildLayout?.update(!classic&&!!buildMeta,buildMeta);},[buildLayout,classic,buildMeta]);
   useEffect(()=>()=>buildLayout?.update(false,null),[buildLayout]);
+  useEffect(()=>{
+    onNativeProgress?.(!classic&&!!run&&run.id===location.build);
+    return()=>onNativeProgress?.(false);
+  },[classic,run?.id,location.build,onNativeProgress]);
   useEffect(()=>{const fn=()=>{setClassic(false);host.scrollIntoView({behavior:'smooth',block:'start'});};host.addEventListener('pgvx-activate',fn);return()=>host.removeEventListener('pgvx-activate',fn);},[host]);
   useEffect(()=>{
     if(classic)return;

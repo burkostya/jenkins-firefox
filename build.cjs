@@ -26,6 +26,21 @@ function resolve(spec,from=''){
 const applied=[];
 function patch(id,text){
   function replace(before,after,reason){if(!text.includes(before))throw new Error('Patch does not apply: '+reason);text=text.replaceAll(before,after);applied.push({file:id,reason});}
+  if(id==='upstream/common/components/status-icon.tsx'){
+    replace(
+      `        <circle
+          cx="256"
+          cy="256"
+          r="40"
+          fill="var(--color)"
+          className={status === "running" ? "pgv-scale" : ""}
+        />`,
+      `        <circle cx="256" cy="256" r="104" fill="none" stroke="var(--color)"
+          strokeWidth="16" className="pgvx-running-halo" />
+        <circle cx="256" cy="256" r="64" fill="var(--color)" className="pgvx-running-dot" />`,
+      'Keep the running dot centered and pulse only a separate fixed-geometry halo.'
+    );
+  }
   if(id.endsWith('/support/nodes.tsx')){
     replace('total={stage.totalDurationMillis}', 'label={(stage as any).pgvxDurationLabel} total={stage.totalDurationMillis}', 'Surface HTML-rounded timing in counter tooltips.');
     replace('total={node.stage.totalDurationMillis}', 'label={(node.stage as any).pgvxDurationLabel} total={node.stage.totalDurationMillis}', 'Surface approximate or unavailable HTML timing in node tooltips.');

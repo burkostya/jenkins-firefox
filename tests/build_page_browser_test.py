@@ -22,7 +22,10 @@ def check(name, condition):
     checks.append(name)
 
 def fixture(running=False):
-    return (ROOT / 'tests/fixtures/build-page.html').read_text().replace('{{PROGRESS}}', PROGRESS if running else '').replace('{{WARNING}}', WARNING)
+    html = (ROOT / 'tests/fixtures/build-page.html').read_text().replace('{{PROGRESS}}', PROGRESS if running else '').replace('{{WARNING}}', WARNING)
+    if running:
+        html = html.replace('Took <a href="/job/example/job/main/buildTimeTrend">26 min</a>', 'Build has been executing for 26 min')
+    return html
 
 def metadata(running=False, report=True):
     return {'number': 11, 'result': None if running else 'SUCCESS', 'building': running,
@@ -106,8 +109,12 @@ def integration_tests(browser):
     page = context.new_page()
     errors=[]
     page.on('pageerror', lambda error: errors.append(str(error)))
-    def load(path=BASE):
+    def load(path=BASE, graph_only=False, can_cancel=True):
         page.goto(path)
+        if graph_only:
+            page.evaluate("document.body.removeAttribute('data-model-type')")
+        if not can_cancel:
+            page.evaluate("document.querySelector('.stop-button-link')?.remove()")
         page.evaluate("""()=>{window.savedStop=document.querySelector('.stop-button-link');window.clicks=0;savedStop?.addEventListener('click',e=>{e.preventDefault();clicks++});window.originalWarning=document.getElementById('native-warning')}""")
         page.add_script_tag(path=str(bundle))
     load()
@@ -158,10 +165,36 @@ def integration_tests(browser):
     page.wait_for_function('document.querySelector("#pipeline-graph-local-extension").shadowRoot.textContent.includes("Original build information remains available")')
     check('403 keeps native header',page.locator('.jenkins-app-bar').is_visible())
     check('403 keeps native artifacts',page.locator('#native-artifacts').is_visible())
-    state.update(forbidden=False)
+    state.update(forbidden=False,running=True)
+    # Numeric build pages without a recognized modelType use the graph-only UI.
+    load(graph_only=True)
+    page.wait_for_selector('.pgvx-run-summary')
+    page.locator('#native-build-timing').wait_for(state='hidden')
+    page.locator('.app-progress-bar').wait_for(state='hidden')
+    check('graph-only hides duplicate timing and progress',page.locator('.build-caption-progress-container').evaluate("e=>getComputedStyle(e).fontSize")== '0px')
+    check('graph-only native header and cancel remain visible',page.locator('.jenkins-build-caption').is_visible() and page.locator('.stop-button-link').is_visible())
+    check('graph-only preserves native confirmation',page.locator('.stop-button-link').get_attribute('data-confirm')=='Stop example build?')
+    page.locator('.stop-button-link').click()
+    check('graph-only native cancel identity and handler',page.evaluate('clicks===1&&savedStop===document.querySelector(".stop-button-link")'))
+    check('graph-only keeps unrelated widgets',page.locator('#native-warning').is_visible() and page.locator('#example-coverage').is_visible())
+    page.get_by_role('button',name='Original Stage View',exact=True).click()
+    page.locator('#native-build-timing').wait_for(state='visible')
+    check('graph-only classic restores progress',page.locator('.app-progress-bar').is_visible())
+    page.get_by_role('button',name='Graph view',exact=True).click()
+    page.locator('#native-build-timing').wait_for(state='hidden')
+    page.evaluate("document.querySelector('.build-caption-progress-container').style.display='none'")
+    check('Jenkins can hide cancel when build ends',not page.locator('.stop-button-link').is_visible())
+    page.evaluate("document.getElementById('pipeline-graph-local-extension').dispatchEvent(new Event('pgvx-deactivate'))")
+    check('graph-only close restores native timing and preserves Jenkins display changes',page.locator('#native-build-timing').is_visible() and not page.locator('.stop-button-link').is_visible() and page.locator('[data-pgvx-native-progress]').count()==0)
+    load(graph_only=True,can_cancel=False)
+    page.locator('#native-build-timing').wait_for(state='hidden')
+    check('no empty progress or invented cancel without permission',not page.locator('.build-caption-progress-container').is_visible() and page.locator('.stop-button-link').count()==0)
+    page.evaluate("document.getElementById('pipeline-graph-local-extension').dispatchEvent(new Event('pgvx-deactivate'))")
+    check('no-permission original progress restored',page.locator('.app-progress-bar').is_visible())
     load(BASE+'flowGraphTable/')
     page.wait_for_selector('.pgvx-runbar')
     check('steps page not replaced',page.locator('.pgvx-build-header').count()==0 and page.locator('.jenkins-app-bar').is_visible())
+    check('steps page keeps native progress and timing',page.locator('.app-progress-bar').is_visible() and page.locator('#native-build-timing').is_visible())
     check('read-only requests',all(method=='GET' for method,_ in requests))
     check('no JavaScript exceptions',not errors)
     context.close()

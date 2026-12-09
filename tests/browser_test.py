@@ -171,6 +171,7 @@ with sync_playwright() as p:
  assert not any('/node/9093/' in r['url'] for r in unmatched.evaluate('window.__requests'))
  ok('unmatched server node IDs are not remapped to unrelated wfapi nodes by name')
  live_tree=json.loads(json.dumps(TREE));live_tree['data']['complete']=False
+ live_tree['data']['stages'][2]['state']='running'
  live,_=page_for('tree',tree=live_tree,location='https://jenkins.test/job/bus_backend/job/BUS-4497-agent-flow-improvements/2/')
  expect(live.locator('.pgvx-notice')).to_have_count(0)
  expect(live.locator('#pipeline-graph-local-extension')).to_have_attribute('data-pgvx-source','Jenkins execution tree')
@@ -178,6 +179,41 @@ with sync_playwright() as p:
  assert len(live.evaluate('window.__requests'))>before
  live.get_by_label('Auto-refresh',exact=True).uncheck()
  ok('tree complete=false keeps explicit builds polling even when wfapi reports SUCCESS')
+ # Sample the actual CSS animation at deterministic times, including fractional
+ # positions within the cycle. No sleeps or screenshots are needed for geometry.
+ running_icon=live.locator('.PWGx-pipeline-node svg[aria-label="running"]')
+ expect(running_icon).to_have_count(1)
+ dot=running_icon.locator('.pgvx-running-dot')
+ halo=running_icon.locator('.pgvx-running-halo')
+ expect(dot).to_have_count(1)
+ expect(halo).to_have_count(1)
+ live.emulate_media(reduced_motion='no-preference')
+ expect(halo).to_have_css('animation-name','pgvx-running-pulse')
+ samples=running_icon.evaluate("""async svg=>{
+   const dot=svg.querySelector('.pgvx-running-dot'),halo=svg.querySelector('.pgvx-running-halo');
+   const animations=halo.getAnimations();
+   if(animations.length!==1||dot.getAnimations().length!==0)throw new Error('Expected only the halo to animate');
+   const animation=animations[0];animation.pause();await animation.ready;
+   const box=e=>{const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,r.width,r.height];};
+   const result=[];
+   for(const time of [0,125,250,500,750,1000,1250,1500,1750,1999]){
+     animation.currentTime=time;
+     result.push({dot:box(dot),halo:box(halo),icon:box(svg),
+       dotOpacity:Number(getComputedStyle(dot).opacity),haloOpacity:Number(getComputedStyle(halo).opacity)});
+   }
+   return result;
+ }""")
+ for sample in samples:
+  for key in ['dot','halo','icon']:
+   assert all(abs(a-b)<0.1 for a,b in zip(sample[key],samples[0][key])),(key,sample)
+  for key in ['dot','halo']:
+   assert all(abs(a-b)<0.1 for a,b in zip(sample[key][:2],sample['icon'][:2])),(key,sample)
+  assert sample['dotOpacity']==1,sample
+ assert max(s['haloOpacity'] for s in samples)-min(s['haloOpacity'] for s in samples)>0.3,samples
+ live.emulate_media(reduced_motion='reduce')
+ expect(halo).to_have_css('animation-name','none')
+ expect(dot).to_have_css('opacity','1')
+ ok('running icon keeps a fixed concentric center and progress ring while only the halo pulses; reduced motion is static')
  context.close();browser.close()
 report={'browser':'Chromium '+version,'mode':'DOM harness with mocked fetch/storage; no native Firefox test','passed':len(checks),'checks':checks,'fixture_note':'tree-fixture.json is synthetic contract test data, not reconstructed from the user wfapi response.'}
 (ROOT/'tests/BROWSER-TEST-REPORT.json').write_text(json.dumps(report,indent=2)+'\n')

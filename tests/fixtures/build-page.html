@@ -6,6 +6,7 @@ body {margin:0;font:14px/1.5 system-ui,sans-serif;color:#172b4d;background:white
 #main-panel {min-width:0}.app-summary>td:first-child svg {width:40px;height:40px}
 .app-summary>td {padding:8px}h1 {font-size:24px}.jenkins-hidden,.jenkins-visually-hidden {display:none}
 .jenkins-app-bar {display:flex;justify-content:space-between}.jenkins-app-bar__content {display:flex;align-items:center;gap:8px}
+.build-caption-progress-container {display:flex;align-items:center;gap:8px}.app-progress-bar {display:inline-block;width:90px;height:8px;background:#d7e8f7}.stop-button-link svg {width:18px;height:18px;background:#ffe5e5}
 .jenkins-build-caption>svg {width:24px;height:24px}.task-link {display:block}
 @media(max-width:800px){#page-body {grid-template-columns:minmax(0,1fr)}#side-panel {display:none}}
 </style></head><body data-model-type="org.jenkinsci.plugins.workflow.job.WorkflowRun">
@@ -19,7 +20,7 @@ body {margin:0;font:14px/1.5 system-ui,sans-serif;color:#172b4d;background:white
 </div></div><div id="main-panel"><a id="skip2content"></a>
 <div class="jenkins-app-bar"><div class="jenkins-app-bar__content jenkins-build-caption" data-status-url="/job/example/job/main/11/statusIcon"><span class="jenkins-visually-hidden">Success</span><svg viewBox="0 0 512 512"></svg><h1>#11 (example time)</h1></div><div class="jenkins-app-bar__controls">{{PROGRESS}}</div></div>
 <div><div id="description"><div id="description-content">Example description <a href="/job/example/">project</a></div><div id="description-edit-form" class="jenkins-hidden"></div></div></div>
-<div style="float:right; z-index:1; position:relative; margin-left:1em"><div>Started 26 min ago</div><div>Took <a href="/job/example/job/main/buildTimeTrend">26 min</a></div></div>
+<div id="native-build-timing" style="float:right; z-index:1; position:relative; margin-left:1em"><div style="margin-top:1em">Started 26 min ago</div><div>Took <a href="/job/example/job/main/buildTimeTrend">26 min</a></div></div>
 <table>
 <tr class="app-summary" id="native-artifacts"><td><svg></svg></td><td><a href="/job/example/job/main/11/artifact/">Build Artifacts</a><table class="fileList"><tr><td></td><td><a href="/job/example/job/main/11/artifact/example.tar.gz">example.tar.gz</a></td><td class="fileSize">38.73 KiB</td><td><a href="/job/example/job/main/11/artifact/example.tar.gz/*fingerprint*/">fingerprint</a> <a href="/job/example/job/main/11/artifact/example.tar.gz/*view*/">view</a></td></tr></table></td></tr>
 <tr class="app-summary"><td><svg></svg></td><td><p><a href="/job/example/indexing/events">Branch event at example time</a></p></td></tr>

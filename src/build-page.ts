@@ -18,11 +18,63 @@ export interface BuildPageLayout {
 }
 const text=(el:Node|null|undefined)=>(el?.textContent||'').replace(/\s+/g,' ').trim();
 
-/** Only numeric WorkflowRun root pages; never console, steps, parameters or aliases. */
-export function isBuildRoot(location:JenkinsLocation,href:string,modelType:string|undefined):boolean {
-  if(modelType!=='org.jenkinsci.plugins.workflow.job.WorkflowRun'||!location.build||!(/^[1-9]\d*$/.test(location.build)))return false;
+/** Only numeric build root pages; never console, steps, parameters or aliases. */
+export function isNumericBuildRoot(location:JenkinsLocation,href:string):boolean {
+  if(!location.build||!(/^[1-9]\d*$/.test(location.build)))return false;
   const url=new URL(href),path=location.jobPath+location.build;
   return url.origin===location.origin&&(url.pathname===path||url.pathname===path+'/');
+}
+export function isBuildRoot(location:JenkinsLocation,href:string,modelType:string|undefined):boolean {
+  return modelType==='org.jenkinsci.plugins.workflow.job.WorkflowRun'&&isNumericBuildRoot(location,href);
+}
+
+/** Minimal native-header cleanup for graph-only build pages. The original cancel
+ * link and progress elements stay in place for Jenkins' own polling and handlers.
+ * The caller enables this only while displaying data for this numeric build. */
+export function createNativeBuildProgressLayout(panel:HTMLElement,location:JenkinsLocation){
+  const buildUrl=location.origin+location.jobPath+location.build+'/';
+  const attr='data-pgvx-native-progress';
+  const marked=new Map<HTMLElement,string|null>();
+  let enabled=false;
+  const style=document.createElement('style');
+  const progress='[data-pgvx-native-progress="caption"] > .jenkins-app-bar__controls > .build-caption-progress-container';
+  style.textContent=`
+    ${progress} {font-size:0;gap:0}
+    ${progress} > .app-progress-bar {display:none!important}
+    ${progress}:not(:has(> .stop-button-link)) {display:none!important}
+    ${progress} > .stop-button-link {font-size:1rem;line-height:normal}
+    [data-pgvx-native-progress="timing"] {display:none!important}
+  `;
+  function sameUrl(href:string|null,expected:string){try{return !!href&&new URL(href,buildUrl).href===expected;}catch{return false;}}
+  function isTiming(el:HTMLElement){
+    // Run/index.jelly in Jenkins 2.516.3: two direct divs in a very specific
+    // right float. Match the structure, not English/localized time strings.
+    if(el.tagName!=='DIV'||el.style.float!=='right'||el.style.zIndex!=='1'||el.style.position!=='relative'||el.style.marginLeft!=='1em'||el.children.length!==2)return false;
+    const [started,duration]=Array.from(el.children) as HTMLElement[];
+    if(started.tagName!=='DIV'||started.style.marginTop!=='1em'||started.children.length||!text(started)||duration.tagName!=='DIV'||!text(duration))return false;
+    // Do not hide custom details contributed by plugins. The core completed
+    // variant contains only the buildTimeTrend link; the running one is text.
+    return !duration.children.length||(duration.children.length===1&&duration.firstElementChild?.matches('a[href]')&&sameUrl(duration.firstElementChild.getAttribute('href'),location.origin+location.jobPath+'buildTimeTrend'));
+  }
+  function restore(el:HTMLElement,previous:string|null){if(previous===null)el.removeAttribute(attr);else el.setAttribute(attr,previous);}
+  function refresh(){
+    if(!enabled)return;
+    const next=new Map<HTMLElement,string>();
+    const caption=panel.querySelector<HTMLElement>(':scope > .jenkins-app-bar > .jenkins-build-caption[data-status-url]');
+    if(caption&&sameUrl(caption.dataset.statusUrl||null,buildUrl+'statusIcon')){
+      next.set(caption.parentElement!,'caption');
+      for(const child of Array.from(panel.children) as HTMLElement[])if(isTiming(child))next.set(child,'timing');
+    }
+    for(const [el,previous]of marked)if(!next.has(el)){restore(el,previous);marked.delete(el);}
+    for(const [el,kind]of next){if(!marked.has(el))marked.set(el,el.getAttribute(attr));if(el.getAttribute(attr)!==kind)el.setAttribute(attr,kind);}
+  }
+  const observer=new MutationObserver(refresh);
+  function setEnabled(value:boolean){
+    if(value===enabled)return;enabled=value;
+    if(value){document.head.append(style);refresh();observer.observe(panel,{childList:true,subtree:true,characterData:true});}
+    else{observer.disconnect();style.remove();for(const [el,previous]of marked)restore(el,previous);marked.clear();}
+  }
+  return {setEnabled,dispose(){setEnabled(false);}};
 }
 
 /** Native nodes stay in the light DOM: Jenkins owns their listeners and actions. */
